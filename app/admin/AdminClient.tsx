@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -33,6 +33,7 @@ export default function AdminClient() {
   const [newRoundPatternId, setNewRoundPatternId] = useState("");
   const [newRoundCardsMode, setNewRoundCardsMode] = useState<"same" | "new">("new");
   const [startingNext, setStartingNext] = useState(false);
+  const allPatternsRef = useRef<PatternRow[]>([]);
 
   const [draws, setDraws] = useState<DrawRow[]>([]);
   const [lastCallout, setLastCallout] = useState<Callout | null>(null);
@@ -151,8 +152,14 @@ export default function AdminClient() {
 
   async function loadPatterns() {
     const { data } = await supabase.from("bingo_patterns").select("*").order("name");
-    setPatterns((data as PatternRow[]) ?? []);
-    if (data && data.length > 0 && !newRoundPatternId) setNewRoundPatternId(data[0].id);
+    // The pattern list was saved twice in the database, so show each name only once.
+    const unique: PatternRow[] = [];
+    for (const p of (data as PatternRow[]) ?? []) {
+      if (!unique.some((u) => u.name === p.name)) unique.push(p);
+    }
+    allPatternsRef.current = (data as PatternRow[]) ?? [];
+    setPatterns(unique);
+    if (unique.length > 0 && !newRoundPatternId) setNewRoundPatternId(unique[0].id);
   }
 
   async function loadParticipants() {
@@ -482,7 +489,7 @@ export default function AdminClient() {
           <section className="bg-pine/30 border border-gold/30 rounded-xl p-4">
             <h2 className="font-bold text-gold mb-3">Next Round</h2>
             {(() => {
-              const roundInProgress = !!activeRound && activeRound.status !== "ended";
+              const roundInProgress = !!activeRound && (activeRound.status === "active" || activeRound.status === "paused");
               const chosen = patterns.find((p) => p.id === newRoundPatternId);
               return (
                 <div className="flex flex-wrap gap-4 items-start">
@@ -547,20 +554,20 @@ export default function AdminClient() {
                     <li
                       key={r.id}
                       className={`flex items-center justify-between rounded px-3 py-2 text-sm ${
-                        r.id === activeRound?.id && r.status !== "ended"
+                        r.id === activeRound?.id && (r.status === "active" || r.status === "paused")
                           ? "bg-cranberry/30 border border-cranberry"
                           : "bg-cream/5"
                       }`}
                     >
                       <span>
-                        Round {r.round_number}: {patterns.find((p) => p.id === r.pattern_id)?.name ?? r.name}
+                        Round {r.round_number}: {allPatternsRef.current.find((p) => p.id === r.pattern_id)?.name ?? r.name}
                         {r.prize && ` — ${r.prize}`}{" "}
                         <span className="text-xs text-cream/50">[{r.status}]</span>
                       </span>
                       {r.status === "pending" && (
                         <button
                           onClick={() => handleStartRound(r.id)}
-                          disabled={!!activeRound && activeRound.status !== "ended"}
+                          disabled={!!activeRound && (activeRound.status === "active" || activeRound.status === "paused")}
                           className="bg-holly rounded px-3 py-1 text-sm font-bold disabled:opacity-40"
                         >
                           Start
