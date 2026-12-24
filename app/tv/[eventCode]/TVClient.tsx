@@ -187,7 +187,7 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
           {round && (
             <div className="text-right">
               <p className="text-lg xl:text-2xl text-cream/80">
-                Round {round.round_number}: {round.name}
+                {round.name}
               </p>
               {round.prize && <p className="text-gold text-xl xl:text-2xl font-bold">{round.prize}</p>}
             </div>

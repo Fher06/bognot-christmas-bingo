@@ -319,10 +319,12 @@ export default function PlayClient({ eventCode }: { eventCode: string }) {
       {round && (
         <div className="w-full max-w-sm text-center">
           <p className="text-xs uppercase tracking-wide text-cream/50">
-            Round {round.round_number}: {round.name}
+            {round.name}
           </p>
           {round.prize && <p className="text-sm text-gold">{round.prize}</p>}
-          {pattern && <p className="text-xs text-cream/60 mt-0.5">Pattern: {pattern.name}</p>}
+          {pattern && pattern.name !== round.name && (
+            <p className="text-xs text-cream/60 mt-0.5">Pattern: {pattern.name}</p>
+          )}
         </div>
       )}
 
