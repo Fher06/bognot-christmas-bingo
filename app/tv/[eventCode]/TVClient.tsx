@@ -173,14 +173,14 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
 
   if (!event) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-midnight">
+      <main className="min-h-screen flex items-center justify-center">
         <p className="text-cream/50 text-2xl">Loading...</p>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-pine to-midnight text-cream p-6 flex flex-col gap-4 overflow-hidden">
+    <main className="min-h-screen text-cream p-6 flex flex-col gap-4 overflow-hidden">
       <header className="flex items-center justify-between">
         <h1 className="text-3xl xl:text-5xl font-display text-gold">🦸 {event.name} 🦸</h1>
         <div className="flex items-center gap-4">
