@@ -6,12 +6,11 @@ const COLUMN_ORDER: (keyof CardNumbers)[] = ["B", "I", "N", "G", "O"];
 
 export default function BingoCard({
   numbers,
-  calledSet,
   markedSet,
   onToggleMark,
 }: {
   numbers: CardNumbers;
-  calledSet: Set<number>;
+  calledSet?: Set<number>; // no longer used: players find called numbers themselves
   markedSet: Set<number>;
   onToggleMark: (n: number) => void;
 }) {
@@ -32,13 +31,12 @@ export default function BingoCard({
           COLUMN_ORDER.map((letter) => {
             const value = numbers[letter][row];
             const isFree = value === null;
-            const isCalled = value !== null && calledSet.has(value);
             const isMarked = isFree || (value !== null && markedSet.has(value));
 
             return (
               <button
                 key={`${letter}-${row}`}
-                disabled={isFree || !isCalled}
+                disabled={isFree}
                 onClick={() => value !== null && onToggleMark(value)}
                 className={[
                   "aspect-square rounded-lg flex items-center justify-center",
@@ -47,9 +45,7 @@ export default function BingoCard({
                     ? "bg-gold text-pine"
                     : isMarked
                     ? "bg-cranberry text-cream scale-95"
-                    : isCalled
-                    ? "bg-cream text-pine ring-2 ring-gold cursor-pointer"
-                    : "bg-cream/10 text-cream/50 cursor-not-allowed",
+                    : "bg-cream text-pine cursor-pointer",
                 ].join(" ")}
               >
                 {isFree ? "★" : value}
@@ -59,7 +55,7 @@ export default function BingoCard({
         )}
       </div>
       <p className="text-center text-xs text-cream/50 mt-2">
-        Tap a called number to mark it — this is just for you, it doesn't decide who wins.
+        Listen for the numbers and tap them on your card. Tap again to unmark.
       </p>
     </div>
   );

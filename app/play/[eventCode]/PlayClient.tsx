@@ -239,7 +239,6 @@ export default function PlayClient({ eventCode }: { eventCode: string }) {
   const calledSet = new Set(draws.map((d) => d.number));
 
   function toggleMark(n: number) {
-    if (!calledSet.has(n)) return; // cannot mark a number that hasn't been called
     setMarked((prev) => {
       const next = new Set(prev);
       if (next.has(n)) next.delete(n);
