@@ -203,12 +203,16 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
       <header className="flex items-center justify-between">
         <h1 className="text-3xl xl:text-5xl font-display text-gold">🦸 {event.name} 🦸</h1>
         <div className="flex items-center gap-4">
-          {round && (
-            <div className="text-right">
-              <p className="text-lg xl:text-2xl text-cream/80">
-                {round.name}
+          {round && joinUrl && (
+            <div className="flex items-center gap-3">
+              <p className="text-right text-cream/80 text-sm xl:text-base leading-tight">
+                Scan
+                <br />
+                to join
               </p>
-              {round.prize && <p className="text-gold text-xl xl:text-2xl font-bold">{round.prize}</p>}
+              <div className="bg-cream p-1.5 rounded-lg shadow-xl">
+                <QRCodeSVG value={joinUrl} size={84} bgColor="#FBF4E6" fgColor="#0B3D2E" />
+              </div>
             </div>
           )}
           <button
@@ -250,7 +254,7 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
       {!roundLoading && round && (
         <div className="flex-1 grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-8 items-center">
           {/* Left: big ball + callout + pattern */}
-          <div className="flex flex-col items-center gap-4">
+          <div className="flex flex-col items-center gap-3">
             {pattern && (
               <div className="flex flex-col items-center gap-2">
                 <p className="text-gold text-2xl font-bold">{pattern.name}</p>
@@ -259,21 +263,21 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
             )}
 
             <div
-              className={`w-56 h-56 xl:w-72 xl:h-72 rounded-full bg-cranberry border-8 border-gold flex flex-col items-center justify-center shadow-2xl transition-transform duration-500 ${
+              className={`w-48 h-48 xl:w-60 xl:h-60 rounded-full bg-cranberry border-8 border-gold flex flex-col items-center justify-center shadow-2xl transition-transform duration-500 ${
                 ballPop ? "scale-110" : "scale-100"
               }`}
             >
               {latest ? (
                 <>
                   <span className="text-2xl xl:text-4xl font-bold text-cream/80">{latest.letter}</span>
-                  <span className="text-6xl xl:text-8xl font-display font-bold leading-none">{latest.number}</span>
+                  <span className="text-6xl xl:text-7xl font-display font-bold leading-none">{latest.number}</span>
                 </>
               ) : (
                 <span className="text-xl text-cream/70">Ready...</span>
               )}
             </div>
 
-            {callout && (
+            {latest && callout && (
               <p
                 className={`text-center font-display font-bold text-gold ${
                   callout.is_special ? "text-4xl xl:text-6xl animate-bounce" : "text-2xl xl:text-3xl"
@@ -283,7 +287,16 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
               </p>
             )}
 
-            <p className="text-cream/60 text-lg">{draws.length} numbers drawn</p>
+            {round.prize && (
+              <div className="bg-midnight/80 border-2 border-gold rounded-full px-6 py-1.5 text-center shadow-xl">
+                <span className="text-cream/70 text-sm xl:text-base uppercase tracking-widest mr-2">Prize</span>
+                <span className="text-gold text-2xl xl:text-3xl font-bold">
+                  {/^[\d,.]+$/.test(round.prize.trim()) ? `₱${round.prize.trim()}` : round.prize}
+                </span>
+              </div>
+            )}
+
+            <p className="text-cream/60 text-base">{draws.length} numbers drawn</p>
           </div>
 
           {/* Right: full board — 5 rows (B I N G O) x 15 numbers */}
@@ -382,7 +395,7 @@ function PatternMini({ grid }: { grid: boolean[][] }) {
     <div className="bg-midnight/80 border-2 border-gold/60 rounded-xl p-2 shadow-xl">
       <div className="grid grid-cols-5 gap-1 mb-1">
         {["B", "I", "N", "G", "O"].map((l) => (
-          <div key={l} className="w-7 xl:w-9 text-center font-display text-base xl:text-lg text-gold leading-none">
+          <div key={l} className="w-6 xl:w-7 text-center font-display text-base xl:text-lg text-gold leading-none">
             {l}
           </div>
         ))}
@@ -392,7 +405,7 @@ function PatternMini({ grid }: { grid: boolean[][] }) {
           row.map((on, c) => (
             <div
               key={`${r}-${c}`}
-              className={`w-7 h-7 xl:w-9 xl:h-9 rounded ${
+              className={`w-6 h-6 xl:w-7 xl:h-7 rounded ${
                 on ? "bg-cranberry shadow-[0_0_8px_rgba(237,29,36,0.7)]" : "bg-cream/15"
               }`}
             />
