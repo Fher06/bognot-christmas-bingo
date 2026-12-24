@@ -32,6 +32,7 @@ export default function AdminClient() {
   const [newRoundPrize, setNewRoundPrize] = useState("");
   const [newRoundPatternId, setNewRoundPatternId] = useState("");
   const [newRoundCardsMode, setNewRoundCardsMode] = useState<"same" | "new">("new");
+  const [startingNext, setStartingNext] = useState(false);
 
   const [draws, setDraws] = useState<DrawRow[]>([]);
   const [lastCallout, setLastCallout] = useState<Callout | null>(null);
@@ -98,7 +99,10 @@ export default function AdminClient() {
   async function loadEvents() {
     const { data } = await supabase.from("events").select("*").order("created_at", { ascending: false });
     setEvents((data as EventRow[]) ?? []);
-    if (data && data.length > 0 && !selectedEventId) setSelectedEventId(data[0].id);
+    if (data && data.length > 0 && !selectedEventId) {
+      const main = data.find((e: any) => e.event_code === "HERO26") ?? data[0];
+      setSelectedEventId(main.id);
+    }
   }
 
   async function createEvent() {
@@ -242,6 +246,41 @@ export default function AdminClient() {
     if (error) return alert(error.message);
     setNewRoundName("");
     setNewRoundPrize("");
+    loadRounds();
+  }
+
+  // Simple flow: host picks a pattern (and optional prize), presses Start.
+  // Creates the round and starts it straight away.
+  async function handleStartNextRound() {
+    if (!newRoundPatternId || startingNext) return;
+    const pattern = patterns.find((p) => p.id === newRoundPatternId);
+    setStartingNext(true);
+    const { error } = await supabase.rpc("create_round", {
+      p_event_id: selectedEventId,
+      p_name: pattern?.name ?? "Round",
+      p_prize: newRoundPrize.trim() || null,
+      p_pattern_id: newRoundPatternId,
+      p_cards_mode: newRoundCardsMode,
+    });
+    if (error) {
+      setStartingNext(false);
+      return alert(error.message);
+    }
+    const { data: latest } = await supabase
+      .from("rounds")
+      .select("id")
+      .eq("event_id", selectedEventId)
+      .eq("status", "pending")
+      .order("round_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latest) {
+      const { error: startError } = await supabase.rpc("start_round", { p_round_id: latest.id });
+      if (startError) alert(startError.message);
+    }
+    setNewRoundPrize("");
+    setStartingNext(false);
+    loadEvents();
     loadRounds();
   }
 
@@ -392,53 +431,25 @@ export default function AdminClient() {
         </button>
       </header>
 
-      {/* Event selector / creator */}
-      <section className="bg-pine/30 border border-gold/30 rounded-xl p-4">
-        <h2 className="font-bold text-gold mb-2">Event</h2>
-        <div className="flex flex-wrap gap-2 items-center mb-3">
-          <select
-            value={selectedEventId}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            className="bg-cream text-pine rounded px-3 py-2"
+      {/* Game info (only one game is used: HERO26) */}
+      {selectedEvent && (
+        <section className="bg-pine/30 border border-gold/30 rounded-xl p-4 flex flex-wrap gap-3 items-center">
+          <h2 className="font-bold text-gold">
+            {selectedEvent.name} <span className="text-cream/60 font-normal">({selectedEvent.event_code})</span>
+          </h2>
+          <button
+            onClick={toggleRegistration}
+            className={`px-3 py-2 rounded font-bold text-sm ${
+              selectedEvent.registration_open ? "bg-holly" : "bg-cream/20"
+            }`}
           >
-            {events.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name} ({e.event_code})
-              </option>
-            ))}
-          </select>
-          {selectedEvent && (
-            <button
-              onClick={toggleRegistration}
-              className={`px-3 py-2 rounded font-bold text-sm ${
-                selectedEvent.registration_open ? "bg-holly" : "bg-cream/20"
-              }`}
-            >
-              Registration: {selectedEvent.registration_open ? "OPEN" : "CLOSED"}
-            </button>
-          )}
+            Joining: {selectedEvent.registration_open ? "OPEN" : "CLOSED"}
+          </button>
           <span className="text-sm text-cream/70">
             {participants.filter((p) => p.status === "active").length} joined
           </span>
-        </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <input
-            placeholder="New event name"
-            value={newEventName}
-            onChange={(e) => setNewEventName(e.target.value)}
-            className="bg-cream text-pine rounded px-3 py-1.5 text-sm"
-          />
-          <input
-            placeholder="CODE"
-            value={newEventCode}
-            onChange={(e) => setNewEventCode(e.target.value)}
-            className="bg-cream text-pine rounded px-3 py-1.5 text-sm w-24"
-          />
-          <button onClick={createEvent} className="bg-gold text-pine rounded px-3 py-1.5 text-sm font-bold">
-            + Create Event
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
 
       {selectedEvent && (
         <>
@@ -469,71 +480,97 @@ export default function AdminClient() {
 
           {/* Rounds */}
           <section className="bg-pine/30 border border-gold/30 rounded-xl p-4">
-            <h2 className="font-bold text-gold mb-2">Rounds</h2>
-            <ul className="flex flex-col gap-2 mb-3">
-              {rounds.map((r) => (
-                <li
-                  key={r.id}
-                  className={`flex items-center justify-between rounded px-3 py-2 ${
-                    r.id === activeRound?.id ? "bg-cranberry/30 border border-cranberry" : "bg-cream/5"
-                  }`}
-                >
-                  <span>
-                    Round {r.round_number}: {r.name} {r.prize && `— ${r.prize}`}{" "}
-                    <span className="text-xs text-cream/50">[{r.status}]</span>
-                  </span>
-                  {r.status === "pending" && (
+            <h2 className="font-bold text-gold mb-3">Next Round</h2>
+            {(() => {
+              const roundInProgress = !!activeRound && activeRound.status !== "ended";
+              const chosen = patterns.find((p) => p.id === newRoundPatternId);
+              return (
+                <div className="flex flex-wrap gap-4 items-start">
+                  {chosen && <PatternPreview grid={chosen.grid} />}
+                  <div className="flex flex-col gap-2 flex-1 min-w-[220px]">
+                    <label className="text-sm text-cream/70">
+                      Pattern
+                      <select
+                        value={newRoundPatternId}
+                        onChange={(e) => setNewRoundPatternId(e.target.value)}
+                        className="mt-1 w-full bg-cream text-pine rounded px-3 py-2 text-base"
+                      >
+                        {patterns.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-sm text-cream/70">
+                      Prize (optional)
+                      <input
+                        placeholder="e.g. ₱1,000"
+                        value={newRoundPrize}
+                        onChange={(e) => setNewRoundPrize(e.target.value)}
+                        className="mt-1 w-full bg-cream text-pine rounded px-3 py-2 text-base"
+                      />
+                    </label>
+                    <label className="text-sm text-cream/70">
+                      Cards
+                      <select
+                        value={newRoundCardsMode}
+                        onChange={(e) => setNewRoundCardsMode(e.target.value as "same" | "new")}
+                        className="mt-1 w-full bg-cream text-pine rounded px-3 py-2 text-base"
+                      >
+                        <option value="new">Give everyone a new card</option>
+                        <option value="same">Keep the same cards</option>
+                      </select>
+                    </label>
                     <button
-                      onClick={() => handleStartRound(r.id)}
-                      className="bg-holly rounded px-3 py-1 text-sm font-bold"
+                      onClick={handleStartNextRound}
+                      disabled={roundInProgress || startingNext || !newRoundPatternId}
+                      className="mt-1 bg-gold text-pine rounded px-4 py-3 font-display text-xl disabled:opacity-40"
                     >
-                      Start
+                      {startingNext ? "Starting..." : `▶ Start Round ${rounds.length + 1}`}
                     </button>
-                  )}
-                </li>
-              ))}
-              {rounds.length === 0 && <p className="text-cream/50 text-sm">No rounds yet.</p>}
-            </ul>
+                    {roundInProgress && (
+                      <p className="text-xs text-cream/60">
+                        Round {activeRound!.round_number} is still going. Press <b>End Round</b> below first.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
-            <div className="flex flex-wrap gap-2 items-center border-t border-gold/20 pt-3">
-              <input
-                placeholder="Round name (e.g. Four Corners)"
-                value={newRoundName}
-                onChange={(e) => setNewRoundName(e.target.value)}
-                className="bg-cream text-pine rounded px-3 py-1.5 text-sm"
-              />
-              <input
-                placeholder="Prize (optional)"
-                value={newRoundPrize}
-                onChange={(e) => setNewRoundPrize(e.target.value)}
-                className="bg-cream text-pine rounded px-3 py-1.5 text-sm"
-              />
-              <select
-                value={newRoundPatternId}
-                onChange={(e) => setNewRoundPatternId(e.target.value)}
-                className="bg-cream text-pine rounded px-3 py-1.5 text-sm"
-              >
-                {patterns.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={newRoundCardsMode}
-                onChange={(e) => setNewRoundCardsMode(e.target.value as "same" | "new")}
-                className="bg-cream text-pine rounded px-3 py-1.5 text-sm"
-              >
-                <option value="new">New cards</option>
-                <option value="same">Same cards</option>
-              </select>
-              <button
-                onClick={handleCreateRound}
-                className="bg-gold text-pine rounded px-3 py-1.5 text-sm font-bold"
-              >
-                + Create Round
-              </button>
-            </div>
+            {rounds.length > 0 && (
+              <>
+                <h3 className="font-bold text-gold/80 text-sm mt-5 mb-2">Rounds so far</h3>
+                <ul className="flex flex-col gap-1.5">
+                  {rounds.map((r) => (
+                    <li
+                      key={r.id}
+                      className={`flex items-center justify-between rounded px-3 py-2 text-sm ${
+                        r.id === activeRound?.id && r.status !== "ended"
+                          ? "bg-cranberry/30 border border-cranberry"
+                          : "bg-cream/5"
+                      }`}
+                    >
+                      <span>
+                        Round {r.round_number}: {patterns.find((p) => p.id === r.pattern_id)?.name ?? r.name}
+                        {r.prize && ` — ${r.prize}`}{" "}
+                        <span className="text-xs text-cream/50">[{r.status}]</span>
+                      </span>
+                      {r.status === "pending" && (
+                        <button
+                          onClick={() => handleStartRound(r.id)}
+                          disabled={!!activeRound && activeRound.status !== "ended"}
+                          className="bg-holly rounded px-3 py-1 text-sm font-bold disabled:opacity-40"
+                        >
+                          Start
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
 
           {/* Draw controls */}
@@ -703,6 +740,30 @@ export default function AdminClient() {
         </>
       )}
     </main>
+  );
+}
+
+function PatternPreview({ grid }: { grid: boolean[][] }) {
+  return (
+    <div className="bg-pine/60 border border-gold/40 rounded-lg p-2">
+      <div className="grid grid-cols-5 gap-0.5 mb-0.5">
+        {["B", "I", "N", "G", "O"].map((l) => (
+          <div key={l} className="w-7 text-center text-xs font-display text-gold">
+            {l}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-5 gap-0.5">
+        {grid.flatMap((row, r) =>
+          row.map((on, c) => (
+            <div
+              key={`${r}-${c}`}
+              className={`w-7 h-7 rounded-sm ${on ? "bg-cranberry" : "bg-cream/15"}`}
+            />
+          ))
+        )}
+      </div>
+    </div>
   );
 }
 
