@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -30,6 +30,15 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
   const [callout, setCallout] = useState<CalloutRow | null>(null);
   const [ballPop, setBallPop] = useState(false);
   const [audioOn, setAudioOn] = useState(true);
+  // Phones and browsers only allow speech after a tap that speaks directly.
+  const [soundUnlocked, setSoundUnlocked] = useState(false);
+  const audioOnRef = useRef(true);
+  useEffect(() => {
+    audioOnRef.current = audioOn;
+    if (!audioOn && typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, [audioOn]);
   const [joinUrl, setJoinUrl] = useState("");
 
   useEffect(() => {
@@ -41,8 +50,18 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
   const shownWinnerIds = useState(() => new Set<string>())[0];
   const [roundLoading, setRoundLoading] = useState(true);
 
+  function unlockSound() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance("Sound is on");
+    utter.rate = 0.95;
+    window.speechSynthesis.speak(utter);
+    setSoundUnlocked(true);
+    setAudioOn(true);
+  }
+
   function speak(text: string) {
-    if (!audioOn) return;
+    if (!audioOnRef.current) return;
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -193,7 +212,10 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
             </div>
           )}
           <button
-            onClick={() => setAudioOn((v) => !v)}
+            onClick={() => {
+              if (!soundUnlocked) unlockSound();
+              else setAudioOn((v) => !v);
+            }}
             className="text-2xl bg-cream/10 rounded-full w-12 h-12 flex items-center justify-center flex-shrink-0"
             title={audioOn ? "Mute" : "Unmute"}
           >
@@ -230,9 +252,9 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
           {/* Left: big ball + callout + pattern */}
           <div className="flex flex-col items-center gap-4">
             {pattern && (
-              <div className="text-center">
-                <p className="text-cream/60 text-lg">Pattern</p>
+              <div className="flex flex-col items-center gap-2">
                 <p className="text-gold text-2xl font-bold">{pattern.name}</p>
+                <PatternMini grid={pattern.grid} />
               </div>
             )}
 
@@ -302,6 +324,16 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
         </div>
       )}
 
+      {/* One tap is needed before the browser lets the TV speak */}
+      {!soundUnlocked && (
+        <button
+          onClick={unlockSound}
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gold text-pine font-display text-2xl xl:text-3xl px-8 py-4 rounded-full shadow-2xl animate-pulse"
+        >
+          🔊 Tap to turn on sound
+        </button>
+      )}
+
       {/* Winner celebration overlay */}
       {celebration && celebration.length > 0 && (
         <div className="fixed inset-0 bg-cranberry/95 flex flex-col items-center justify-center gap-4 z-50 animate-[pulse_2s_ease-in-out_infinite]">
@@ -341,5 +373,32 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
         </footer>
       )}
     </main>
+  );
+}
+
+// Small picture of the winning pattern (shown above the drawn number)
+function PatternMini({ grid }: { grid: boolean[][] }) {
+  return (
+    <div className="bg-midnight/80 border-2 border-gold/60 rounded-xl p-2 shadow-xl">
+      <div className="grid grid-cols-5 gap-1 mb-1">
+        {["B", "I", "N", "G", "O"].map((l) => (
+          <div key={l} className="w-7 xl:w-9 text-center font-display text-base xl:text-lg text-gold leading-none">
+            {l}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-5 gap-1">
+        {grid.flatMap((row, r) =>
+          row.map((on, c) => (
+            <div
+              key={`${r}-${c}`}
+              className={`w-7 h-7 xl:w-9 xl:h-9 rounded ${
+                on ? "bg-cranberry shadow-[0_0_8px_rgba(237,29,36,0.7)]" : "bg-cream/15"
+              }`}
+            />
+          ))
+        )}
+      </div>
+    </div>
   );
 }
