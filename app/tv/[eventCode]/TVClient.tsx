@@ -264,24 +264,37 @@ export default function TVClient({ eventCode }: { eventCode: string }) {
             <p className="text-cream/60 text-lg">{draws.length} numbers drawn</p>
           </div>
 
-          {/* Right: full board */}
-          <div className="grid grid-cols-5 gap-2 xl:gap-3">
+          {/* Right: full board — 5 rows (B I N G O) x 15 numbers */}
+          <div className="flex flex-col gap-2 xl:gap-3 bg-midnight/75 backdrop-blur-sm rounded-2xl p-3 xl:p-5 border border-gold/30 shadow-2xl">
             {LETTERS.map((letter) => {
               const [min, max] = LETTER_RANGES[letter];
               const nums = Array.from({ length: max - min + 1 }, (_, i) => min + i);
               return (
-                <div key={letter} className="flex flex-col items-center gap-1.5">
-                  <span className="text-2xl xl:text-4xl font-display font-bold text-gold">{letter}</span>
-                  {nums.map((n) => (
-                    <div
-                      key={n}
-                      className={`w-full aspect-square rounded flex items-center justify-center text-sm xl:text-lg font-bold transition-colors ${
-                        calledSet.has(n) ? "bg-gold text-pine" : "bg-cream/10 text-cream/40"
-                      }`}
-                    >
-                      {n}
-                    </div>
-                  ))}
+                <div
+                  key={letter}
+                  className="grid grid-cols-[auto_repeat(15,minmax(0,1fr))] gap-1.5 xl:gap-2 items-center"
+                >
+                  <span className="w-10 xl:w-14 text-center text-3xl xl:text-5xl font-display font-bold text-gold">
+                    {letter}
+                  </span>
+                  {nums.map((n) => {
+                    const isLatest = latest?.number === n;
+                    const isCalled = calledSet.has(n);
+                    return (
+                      <div
+                        key={n}
+                        className={`aspect-square rounded-md flex items-center justify-center text-base lg:text-xl xl:text-3xl font-bold transition-all ${
+                          isLatest
+                            ? "bg-cranberry text-cream ring-4 ring-gold scale-110 z-10"
+                            : isCalled
+                            ? "bg-gold text-pine shadow-[0_0_14px_rgba(255,209,0,0.55)]"
+                            : "bg-cream/10 text-cream/85 border border-cream/10"
+                        }`}
+                      >
+                        {n}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}

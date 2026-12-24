@@ -10,7 +10,7 @@ export default function HeroBackgroundLayout({ children }: { children: React.Rea
       />
       <div
         aria-hidden
-        className="fixed inset-0 -z-10 bg-gradient-to-b from-midnight/50 via-midnight/40 to-midnight/75"
+        className="fixed inset-0 -z-10 bg-gradient-to-b from-midnight/60 via-midnight/50 to-midnight/80"
       />
       {children}
     </>

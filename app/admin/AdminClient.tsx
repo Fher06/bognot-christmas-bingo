@@ -565,37 +565,6 @@ export default function AdminClient() {
               );
             })()}
 
-            {rounds.length > 0 && (
-              <>
-                <h3 className="font-bold text-gold/80 text-sm mt-5 mb-2">Rounds so far</h3>
-                <ul className="flex flex-col gap-1.5">
-                  {rounds.map((r) => (
-                    <li
-                      key={r.id}
-                      className={`flex items-center justify-between rounded px-3 py-2 text-sm ${
-                        r.id === activeRound?.id && (r.status === "active" || r.status === "paused")
-                          ? "bg-cranberry/30 border border-cranberry"
-                          : "bg-cream/5"
-                      }`}
-                    >
-                      <span>
-                        {allPatternsRef.current.find((p) => p.id === r.pattern_id)?.name ?? r.name}
-                        {r.prize && ` — ${r.prize}`}{" "}
-                        <span className="text-xs text-cream/50">[{r.status}]</span>
-                      </span>
-                      {r.status === "pending" && (
-                        <button
-                          onClick={() => handleStartRound(r.id)}
-                          className="bg-holly rounded px-3 py-1 text-sm font-bold disabled:opacity-40"
-                        >
-                          Start
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
           </section>
 
           {/* Draw controls */}
