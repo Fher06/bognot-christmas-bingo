@@ -258,10 +258,28 @@ export default function AdminClient() {
 
   // Simple flow: host picks a pattern (and optional prize), presses Start.
   // Creates the round and starts it straight away.
+  // If a round is being played, end it first (after the host confirms).
+  // Returns false if the host cancels.
+  async function endCurrentRoundIfNeeded(): Promise<boolean> {
+    if (!activeRound || (activeRound.status !== "active" && activeRound.status !== "paused")) return true;
+    if (!confirm(`End "${activeRound.name}" and start the new round?`)) return false;
+    const { error } = await supabase.rpc("end_round", { p_round_id: activeRound.id });
+    if (error) {
+      alert(error.message);
+      return false;
+    }
+    setPendingWinners([]);
+    return true;
+  }
+
   async function handleStartNextRound() {
     if (!newRoundPatternId || startingNext) return;
     const pattern = patterns.find((p) => p.id === newRoundPatternId);
     setStartingNext(true);
+    if (!(await endCurrentRoundIfNeeded())) {
+      setStartingNext(false);
+      return;
+    }
     const { error } = await supabase.rpc("create_round", {
       p_event_id: selectedEventId,
       p_name: pattern?.name ?? "Round",
@@ -292,6 +310,7 @@ export default function AdminClient() {
   }
 
   async function handleStartRound(roundId: string) {
+    if (!(await endCurrentRoundIfNeeded())) return;
     const { error } = await supabase.rpc("start_round", { p_round_id: roundId });
     if (error) return alert(error.message);
     loadEvents();
@@ -531,14 +550,14 @@ export default function AdminClient() {
                     </label>
                     <button
                       onClick={handleStartNextRound}
-                      disabled={roundInProgress || startingNext || !newRoundPatternId}
+                      disabled={startingNext || !newRoundPatternId}
                       className="mt-1 bg-gold text-pine rounded px-4 py-3 font-display text-xl disabled:opacity-40"
                     >
-                      {startingNext ? "Starting..." : `▶ Start Round ${rounds.length + 1}`}
+                      {startingNext ? "Starting..." : "▶ Start New Round"}
                     </button>
                     {roundInProgress && (
                       <p className="text-xs text-cream/60">
-                        Round {activeRound!.round_number} is still going. Press <b>End Round</b> below first.
+                        &quot;{activeRound!.name}&quot; is being played. Starting a new round will end it first.
                       </p>
                     )}
                   </div>
@@ -546,45 +565,13 @@ export default function AdminClient() {
               );
             })()}
 
-            {rounds.length > 0 && (
-              <>
-                <h3 className="font-bold text-gold/80 text-sm mt-5 mb-2">Rounds so far</h3>
-                <ul className="flex flex-col gap-1.5">
-                  {rounds.map((r) => (
-                    <li
-                      key={r.id}
-                      className={`flex items-center justify-between rounded px-3 py-2 text-sm ${
-                        r.id === activeRound?.id && (r.status === "active" || r.status === "paused")
-                          ? "bg-cranberry/30 border border-cranberry"
-                          : "bg-cream/5"
-                      }`}
-                    >
-                      <span>
-                        Round {r.round_number}: {allPatternsRef.current.find((p) => p.id === r.pattern_id)?.name ?? r.name}
-                        {r.prize && ` — ${r.prize}`}{" "}
-                        <span className="text-xs text-cream/50">[{r.status}]</span>
-                      </span>
-                      {r.status === "pending" && (
-                        <button
-                          onClick={() => handleStartRound(r.id)}
-                          disabled={!!activeRound && (activeRound.status === "active" || activeRound.status === "paused")}
-                          className="bg-holly rounded px-3 py-1 text-sm font-bold disabled:opacity-40"
-                        >
-                          Start
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
           </section>
 
           {/* Draw controls */}
           {activeRound && (
             <section className="bg-pine/30 border border-gold/30 rounded-xl p-4 flex flex-col items-center gap-3">
               <h2 className="font-bold text-gold self-start">
-                Drawing — Round {activeRound.round_number}: {activeRound.name} [{activeRound.status}]
+                Drawing — {activeRound.name} [{activeRound.status}]
               </h2>
 
               {pendingWinners.length > 0 && (
